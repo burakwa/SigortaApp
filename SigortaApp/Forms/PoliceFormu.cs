@@ -4,177 +4,255 @@ using SigortaApp.UI;
 
 namespace SigortaApp.Forms;
 
-public class PoliceFormu : Form
+public partial class PoliceFormu : Form
 {
     private readonly PoliceService _servis = new();
     private readonly MusteriService _musteriServis = new();
+    private readonly UrunService _urunServis = new();
+    private readonly TarifeService _tarifeServis = new();
     private readonly Police? _mevcut;
 
-    private readonly ComboBox _cmbMusteri = new()
+    private bool _hazir;
+    private bool _yukleniyor;
+    private bool _hesaplaniyor;
+    private int _hesapSurum;
+    private decimal _vergiTutari;
+    private decimal _toplamPrim;
+
+    public PoliceFormu() : this(null)
     {
-        DropDownStyle = ComboBoxStyle.DropDown,
-        AutoCompleteMode = AutoCompleteMode.SuggestAppend,
-        AutoCompleteSource = AutoCompleteSource.ListItems,
-        DisplayMember = "Gorunum",
-        ValueMember = "Id"
-    };
-    private readonly TextBox _txtPoliceNo = new() { MaxLength = 30 };
-    private readonly DateTimePicker _dtBaslangic = new() { Format = DateTimePickerFormat.Short, Value = DateTime.Today };
-    private readonly DateTimePicker _dtBitis = new() { Format = DateTimePickerFormat.Short, Value = DateTime.Today.AddYears(1) };
-    private readonly NumericUpDown _numPrim = new()
-    {
-        DecimalPlaces = 2,
-        Maximum = 10_000_000,
-        Increment = 100,
-        ThousandsSeparator = true
-    };
-    private readonly ComboBox _cmbDurum = new() { DropDownStyle = ComboBoxStyle.DropDownList };
-    private readonly Label _lblHata = new() { ForeColor = Tema.Tehlike, Font = Tema.Kucuk, AutoSize = false, Height = 22 };
-    private readonly YuvarlakButon _btnKaydet = new() { Text = "Kaydet", Width = 120, Height = 42 };
-    private readonly YuvarlakButon _btnIptal = new() { Text = "Vazgeç", Width = 100, Height = 42, Stil = ButonStili.Ikincil };
+    }
 
     public PoliceFormu(Police? mevcut = null)
     {
         _mevcut = mevcut;
+        InitializeComponent();
 
         Text = mevcut == null ? "Yeni Poliçe" : "Poliçeyi Düzenle";
-        ClientSize = new Size(440, 680);
-        StartPosition = FormStartPosition.CenterParent;
-        FormBorderStyle = FormBorderStyle.FixedDialog;
-        MaximizeBox = false;
-        MinimizeBox = false;
-        BackColor = Tema.Kart;
-        Font = Tema.Normal;
+        lblBaslik.Text = Text;
+        lblAlt.Text = mevcut == null
+            ? "Müşteri ve ürün bilgilerini girerek yeni poliçe veya teklif oluşturun."
+            : mevcut.UrunId == null
+                ? "Poliçe bilgilerini güncelleyin. Müşteri değiştirilemez; ürün ilk kez seçilebilir."
+                : "Poliçe bilgilerini güncelleyin. Müşteri ve mevcut ürün değiştirilemez.";
 
-        var akis = new FlowLayoutPanel
+        cmbMusteri.Enabled = mevcut == null;
+        cmbUrun.Enabled = mevcut?.UrunId == null;
+        chkTeklif.Visible = mevcut == null;
+        lblTaksitEtiket.Visible = mevcut == null;
+        numTaksit.Visible = mevcut == null;
+        cmbTarifeGrubu.SelectedIndex = 0;
+
+        if (mevcut == null)
         {
-            Dock = DockStyle.Fill,
-            FlowDirection = FlowDirection.TopDown,
-            WrapContents = false,
-            Padding = new Padding(24, 20, 24, 0)
-        };
-
-        akis.Controls.Add(new Label
+            dtBaslangic.Value = DateTime.Today;
+            dtBitis.Value = DateTime.Today.AddYears(1);
+        }
+        else
         {
-            Text = Text,
-            Font = Tema.Baslik,
-            ForeColor = Tema.Metin,
-            AutoSize = false,
-            Width = 390,
-            Height = 52
-        });
-
-        Alan(akis, "Müşteri", _cmbMusteri);
-        Alan(akis, "Poliçe No", _txtPoliceNo);
-        Alan(akis, "Başlangıç Tarihi", _dtBaslangic);
-        Alan(akis, "Bitiş Tarihi", _dtBitis);
-        Alan(akis, "Prim (₺)", _numPrim);
-
-        if (mevcut != null)
-        {
-            _cmbDurum.Items.AddRange(new object[] { "Aktif", "İptal" });
-            _cmbDurum.SelectedIndex = mevcut.Durum == PoliceDurumu.Iptal ? 1 : 0;
-            Alan(akis, "Durum", _cmbDurum);
+            txtPoliceNo.Text = mevcut.PoliceNo;
+            dtBaslangic.Value = mevcut.BaslangicTarihi;
+            dtBitis.Value = mevcut.BitisTarihi;
+            numPrim.Value = Math.Min(numPrim.Maximum, Math.Max(numPrim.Minimum, mevcut.NetPrim > 0 ? mevcut.NetPrim : mevcut.Prim));
+            _vergiTutari = mevcut.VergiTutari;
+            _toplamPrim = mevcut.Prim;
+            lblVergi.Text = $"{mevcut.VergiTutari:N2} ₺";
+            lblVergiDetay.Text = "Kayıtlı poliçe vergisi";
+            lblToplam.Text = $"{mevcut.Prim:N2} ₺";
         }
 
-        _lblHata.Width = 390;
-        akis.Controls.Add(_lblHata);
-
-        var alt = new FlowLayoutPanel
+        btnHesapla.Click += async (_, _) => await TarifedenHesaplaAsync();
+        btnKaydet.Click += Kaydet_Click;
+        btnIptal.Click += (_, _) => DialogResult = DialogResult.Cancel;
+        dtBaslangic.ValueChanged += async (_, _) =>
         {
-            Dock = DockStyle.Bottom,
-            Height = 66,
-            FlowDirection = FlowDirection.RightToLeft,
-            Padding = new Padding(24, 10, 24, 0)
+            if (_yukleniyor) return;
+            if (_mevcut == null) dtBitis.Value = dtBaslangic.Value.AddYears(1);
+            if (_hazir) await VergiGuncelleAsync();
         };
-        alt.Controls.Add(_btnKaydet);
-        alt.Controls.Add(_btnIptal);
-
-        Controls.Add(akis);
-        Controls.Add(alt);
-
-        // Mevcut poliçeyi forma doldur
-        if (mevcut != null)
+        numPrim.ValueChanged += async (_, _) =>
         {
-            _txtPoliceNo.Text = mevcut.PoliceNo;
-            _dtBaslangic.Value = mevcut.BaslangicTarihi;
-            _dtBitis.Value = mevcut.BitisTarihi;
-            _numPrim.Value = mevcut.Prim;
-        }
-
-        // Yeni poliçede başlangıç değişince bitiş otomatik +1 yıl olsun
-        _dtBaslangic.ValueChanged += (_, _) =>
-        {
-            if (_mevcut == null) _dtBitis.Value = _dtBaslangic.Value.AddYears(1);
+            if (_hazir && !_hesaplaniyor) await VergiGuncelleAsync();
         };
+        cmbUrun.SelectedIndexChanged += async (_, _) =>
+        {
+            if (_hazir && !_yukleniyor) await VergiGuncelleAsync();
+        };
+        chkTeklif.CheckedChanged += async (_, _) =>
+        {
+            if (!_hazir || _yukleniyor || _mevcut != null) return;
+            var durum = chkTeklif.Checked ? PoliceDurumu.Teklif : PoliceDurumu.Bagli;
+            txtPoliceNo.Text = await _servis.YeniPoliceNoAsync(durum);
+        };
+        AcceptButton = btnKaydet;
+        CancelButton = btnIptal;
 
-        _btnKaydet.Click += Kaydet_Click;
-        _btnIptal.Click += (_, _) => DialogResult = DialogResult.Cancel;
-        AcceptButton = _btnKaydet;
-        CancelButton = _btnIptal;
-
-        Tema.Uygula(this);
+        Tema.FormUygula(this);
+        chkTeklif.ForeColor = Tema.Metin;
     }
 
     protected override async void OnLoad(EventArgs e)
     {
         base.OnLoad(e);
-
-        _cmbMusteri.DataSource = await _musteriServis.ListeleAsync();
-        _cmbMusteri.SelectedIndex = -1;
-
-        if (_mevcut != null)
+        _yukleniyor = true;
+        try
         {
-            _cmbMusteri.SelectedValue = _mevcut.MusteriId;
-            _cmbMusteri.Enabled = false;   // poliçenin müşterisi değişmez
+            var musteriler = await _musteriServis.ListeleAsync();
+            cmbMusteri.DataSource = musteriler;
+            cmbMusteri.SelectedIndex = -1;
+
+            var urunler = await _urunServis.ListeleAsync(sadeceAktif: true);
+            if (_mevcut?.UrunId is int mevcutUrunId && urunler.All(u => u.Id != mevcutUrunId))
+            {
+                var eski = await _urunServis.GetirAsync(mevcutUrunId);
+                if (eski != null) urunler.Add(eski);
+            }
+            var secenekler = urunler
+                .Select(u => new Secenek { Id = u.Id, Gorunum = $"{u.Kod} · {u.Ad}" })
+                .ToList();
+            cmbUrun.DataSource = secenekler;
+            cmbUrun.SelectedIndex = -1;
+
+            if (_mevcut == null)
+            {
+                var durum = chkTeklif.Checked ? PoliceDurumu.Teklif : PoliceDurumu.Bagli;
+                txtPoliceNo.Text = await _servis.YeniPoliceNoAsync(durum);
+            }
+            else
+            {
+                cmbMusteri.SelectedValue = _mevcut.MusteriId;
+                if (_mevcut.UrunId.HasValue) cmbUrun.SelectedValue = _mevcut.UrunId.Value;
+            }
         }
-        else
+        finally
         {
-            _txtPoliceNo.Text = await _servis.YeniPoliceNoAsync();
+            _yukleniyor = false;
+            _hazir = true;
         }
     }
 
-    private static void Alan(FlowLayoutPanel kap, string etiket, Control kontrol)
+    private async Task VergiGuncelleAsync()
     {
-        kap.Controls.Add(new Label
+        if (!_hazir) return;
+        int surum = ++_hesapSurum;
+        var urun = cmbUrun.SelectedItem as Secenek;
+        decimal net = numPrim.Value;
+        decimal vergi = 0;
+        string detay = "";
+
+        if (urun != null && net > 0)
         {
-            Text = etiket,
-            ForeColor = Tema.MetinSoluk,
-            Font = Tema.Kucuk,
-            AutoSize = false,
-            Width = 390,
-            Height = 20
-        });
-        kontrol.Width = 390;
-        kontrol.Margin = new Padding(3, 0, 3, 12);
-        kap.Controls.Add(kontrol);
+            var hesap = await _tarifeServis.VergiHesaplaAsync(urun.Id, net, dtBaslangic.Value.Date);
+            if (surum != _hesapSurum) return;
+            vergi = hesap.VergiTutari;
+            detay = hesap.VergiDetayi;
+        }
+        else if (urun == null)
+        {
+            detay = "Ürün seçildiğinde vergi hesaplanır.";
+        }
+        else
+        {
+            detay = "Net prim girildiğinde vergi hesaplanır.";
+        }
+
+        if (IsDisposed) return;
+        _vergiTutari = vergi;
+        _toplamPrim = net + vergi;
+        lblVergi.Text = $"{vergi:N2} ₺";
+        lblVergiDetay.Text = detay;
+        lblToplam.Text = $"{_toplamPrim:N2} ₺";
+    }
+
+    private async Task TarifedenHesaplaAsync()
+    {
+        lblHata.Text = "";
+        if (cmbMusteri.SelectedItem is not Musteri musteri)
+        {
+            lblTarifeSonuc.ForeColor = Tema.Uyari;
+            lblTarifeSonuc.Text = "Tarife hesaplamak için önce listeden bir müşteri seçin.";
+            return;
+        }
+        if (cmbUrun.SelectedItem is not Secenek urun)
+        {
+            lblTarifeSonuc.ForeColor = Tema.Uyari;
+            lblTarifeSonuc.Text = "Tarife hesaplamak için önce listeden bir ürün seçin.";
+            return;
+        }
+
+        btnHesapla.Enabled = false;
+        try
+        {
+            var grup = (TarifeGrubu)Math.Max(0, cmbTarifeGrubu.SelectedIndex);
+            var hesap = await _tarifeServis.PrimOnerAsync(urun.Id, musteri.DogumTarihi, grup, dtBaslangic.Value.Date);
+            if (IsDisposed) return;
+
+            if (!hesap.TarifeBulundu)
+            {
+                lblTarifeSonuc.ForeColor = Tema.Uyari;
+                lblTarifeSonuc.Text = "Bu yaş, grup ve başlangıç tarihi için tarife bulunamadı. Net primi elle girebilirsiniz.";
+                await VergiGuncelleAsync();
+                return;
+            }
+
+            _hesapSurum++;
+            _hesaplaniyor = true;
+            numPrim.Value = Math.Min(numPrim.Maximum, hesap.NetPrim);
+            _hesaplaniyor = false;
+
+            _vergiTutari = hesap.VergiTutari;
+            _toplamPrim = hesap.ToplamPrim;
+            lblVergi.Text = $"{hesap.VergiTutari:N2} ₺";
+            lblVergiDetay.Text = hesap.VergiDetayi;
+            lblToplam.Text = $"{hesap.ToplamPrim:N2} ₺";
+            lblTarifeSonuc.ForeColor = Tema.Basari;
+            lblTarifeSonuc.Text = $"Tarife uygulandı  ·  Net {hesap.NetPrim:N2} ₺ + Vergi {hesap.VergiTutari:N2} ₺";
+        }
+        finally
+        {
+            if (!IsDisposed) btnHesapla.Enabled = true;
+        }
     }
 
     private async void Kaydet_Click(object? sender, EventArgs e)
     {
-        _lblHata.Text = "";
+        lblHata.Text = "";
 
-        if (_cmbMusteri.SelectedItem is not Musteri secili)
+        if (cmbMusteri.SelectedItem is not Musteri secili)
         {
-            _lblHata.Text = "Listeden bir müşteri seç.";
+            lblHata.Text = "Listeden bir müşteri seçin.";
             return;
         }
 
-        _btnKaydet.Enabled = false;
+        btnKaydet.Enabled = false;
+
+        var urun = cmbUrun.SelectedItem as Secenek;
+        decimal net = numPrim.Value;
+        decimal vergi = _vergiTutari;
+
+        if (_mevcut == null && urun != null && net > 0)
+        {
+            var hesap = await _tarifeServis.VergiHesaplaAsync(urun.Id, net, dtBaslangic.Value.Date);
+            vergi = hesap.VergiTutari;
+        }
 
         var p = new Police
         {
             Id = _mevcut?.Id ?? 0,
             MusteriId = secili.Id,
-            PoliceNo = _txtPoliceNo.Text,
-            BaslangicTarihi = _dtBaslangic.Value.Date,
-            BitisTarihi = _dtBitis.Value.Date,
-            Prim = _numPrim.Value,
-            Durum = _cmbDurum.SelectedIndex == 1 ? PoliceDurumu.Iptal : PoliceDurumu.Bagli
+            UrunId = urun?.Id,
+            PoliceNo = txtPoliceNo.Text,
+            TanzimTarihi = _mevcut?.TanzimTarihi ?? DateTime.Now,
+            BaslangicTarihi = dtBaslangic.Value.Date,
+            BitisTarihi = dtBitis.Value.Date,
+            NetPrim = net,
+            VergiTutari = vergi,
+            Prim = net + vergi,
+            Durum = _mevcut?.Durum ?? (chkTeklif.Checked ? PoliceDurumu.Teklif : PoliceDurumu.Bagli)
         };
 
         var sonuc = _mevcut == null
-            ? await _servis.EkleAsync(p)
+            ? await _servis.EkleAsync(p, (int)numTaksit.Value)
             : await _servis.GuncelleAsync(p);
 
         if (sonuc.Basarili)
@@ -183,8 +261,8 @@ public class PoliceFormu : Form
         }
         else
         {
-            _lblHata.Text = sonuc.Mesaj;
-            _btnKaydet.Enabled = true;
+            lblHata.Text = sonuc.Mesaj;
+            btnKaydet.Enabled = true;
         }
     }
 }

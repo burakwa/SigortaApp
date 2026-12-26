@@ -1,5 +1,6 @@
-﻿using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore;
 using SigortaApp.Data;
+using SigortaApp.Helpers;
 using SigortaApp.Models;
 
 namespace SigortaApp.Services;
@@ -9,18 +10,13 @@ public class TeminatService
     public async Task<List<Teminat>> AraAsync(string? metin)
     {
         using var db = new AppDbContext();
-        var q = db.Teminatlar.AsNoTracking().AsQueryable();
+        var liste = await db.Teminatlar.AsNoTracking().OrderBy(t => t.Ad).ToListAsync();
 
-        if (!string.IsNullOrWhiteSpace(metin))
-        {
-            foreach (var kelime in metin.Trim().Split(' ', StringSplitOptions.RemoveEmptyEntries))
-            {
-                var k = kelime;
-                q = q.Where(t => t.Kod.Contains(k) || t.Ad.Contains(k));
-            }
-        }
+        var kelimeler = AramaYardimcisi.KelimelereBol(metin);
+        if (kelimeler.Length == 0) return liste;
 
-        return await q.OrderBy(t => t.Ad).ToListAsync();
+        return liste.Where(t => AramaYardimcisi.TumKelimelerEslesiyor(
+            kelimeler, t.Kod, t.Ad, t.Aciklama)).ToList();
     }
 
     public async Task<Sonuc> EkleAsync(Teminat t)

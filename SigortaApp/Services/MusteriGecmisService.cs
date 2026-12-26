@@ -15,6 +15,7 @@ public class MusteriGecmisService
         if (musteri == null) return null;
 
         var policeler = await db.Policeler.AsNoTracking()
+            .Include(p => p.Urun)
             .Where(p => p.MusteriId == musteriId)
             .OrderByDescending(p => p.BaslangicTarihi)
             .ToListAsync();
@@ -33,10 +34,12 @@ public class MusteriGecmisService
                 Id = p.Id,
                 PoliceNo = p.PoliceNo,
                 MusteriAdSoyad = musteri.AdSoyad,
+                UrunAdi = p.Urun?.Ad ?? "—",
                 BaslangicTarihi = p.BaslangicTarihi,
                 BitisTarihi = p.BitisTarihi,
                 Prim = p.Prim,
-                Durum = PoliceService.DurumMetni(p)
+                Durum = PoliceService.DurumMetni(p),
+                HamDurum = p.Durum
             }).ToList(),
             Hasarlar = hasarlar.Select(h => new HasarSatiri
             {

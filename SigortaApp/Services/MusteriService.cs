@@ -23,6 +23,7 @@ public class MusteriService
 
     public async Task<Sonuc> EkleAsync(Musteri m)
     {
+        Temizle(m);
         var hata = Dogrula(m);
         if (hata != null) return Sonuc.Hata(hata);
 
@@ -41,6 +42,7 @@ public class MusteriService
 
     public async Task<Sonuc> GuncelleAsync(Musteri m)
     {
+        Temizle(m);
         var hata = Dogrula(m);
         if (hata != null) return Sonuc.Hata(hata);
 
@@ -54,15 +56,25 @@ public class MusteriService
         if (mevcut == null) return Sonuc.Hata("Müşteri bulunamadı.");
 
         mevcut.TcKimlikNo  = m.TcKimlikNo;
-        mevcut.Ad          = m.Ad.Trim();
-        mevcut.Soyad       = m.Soyad.Trim();
+        mevcut.Ad          = m.Ad;
+        mevcut.Soyad       = m.Soyad;
         mevcut.DogumTarihi = m.DogumTarihi;
-        mevcut.Telefon     = m.Telefon.Trim();
-        mevcut.Email       = m.Email?.Trim();
-        mevcut.Adres       = m.Adres?.Trim();
+        mevcut.Telefon     = m.Telefon;
+        mevcut.Email       = m.Email;
+        mevcut.Adres       = m.Adres;
 
         await db.SaveChangesAsync();
         return Sonuc.Ok("Müşteri güncellendi.");
+    }
+
+    private static void Temizle(Musteri m)
+    {
+        m.TcKimlikNo = (m.TcKimlikNo ?? "").Trim();
+        m.Ad = (m.Ad ?? "").Trim();
+        m.Soyad = (m.Soyad ?? "").Trim();
+        m.Telefon = (m.Telefon ?? "").Trim();
+        m.Email = string.IsNullOrWhiteSpace(m.Email) ? null : m.Email.Trim();
+        m.Adres = string.IsNullOrWhiteSpace(m.Adres) ? null : m.Adres.Trim();
     }
 
     public async Task<Sonuc> SilAsync(int id)
@@ -82,6 +94,10 @@ public class MusteriService
         if (string.IsNullOrWhiteSpace(m.Ad))      return "Ad boş olamaz.";
         if (string.IsNullOrWhiteSpace(m.Soyad))   return "Soyad boş olamaz.";
         if (string.IsNullOrWhiteSpace(m.Telefon)) return "Telefon boş olamaz.";
+        if (m.Telefon.Count(char.IsDigit) < 10)   return "Geçerli bir telefon numarası girin (en az 10 rakam).";
+        if (m.Email != null && (!System.Net.Mail.MailAddress.TryCreate(m.Email, out var mail)
+            || mail.Address != m.Email || !mail.Host.Contains('.')))
+            return "Geçerli bir e-posta adresi girin.";
         if (m.DogumTarihi > DateTime.Today)       return "Doğum tarihi gelecekte olamaz.";
         return null;
     }
@@ -89,19 +105,16 @@ public class MusteriService
     public async Task<List<Musteri>> AraAsync(string? metin)
     {
         using var db = new AppDbContext();
-        var q = db.Musteriler.AsNoTracking().AsQueryable();
+        var liste = await db.Musteriler.AsNoTracking()
+            .OrderBy(m => m.Ad).ThenBy(m => m.Soyad)
+            .ToListAsync();
 
-        if (!string.IsNullOrWhiteSpace(metin))
-        {
-            // Her kelime TC, ad, soyad veya telefonda geçmeli ("ahmet yıl" gibi aramalar çalışır)
-            foreach (var kelime in metin.Trim().Split(' ', StringSplitOptions.RemoveEmptyEntries))
-            {
-                var k = kelime;
-                q = q.Where(m => m.TcKimlikNo.Contains(k) || m.Ad.Contains(k)
-                              || m.Soyad.Contains(k) || m.Telefon.Contains(k));
-            }
-        }
+        var kelimeler = AramaYardimcisi.KelimelereBol(metin);
+        if (kelimeler.Length == 0) return liste;
 
-        return await q.OrderBy(m => m.Ad).ThenBy(m => m.Soyad).ToListAsync();
+        return liste
+            .Where(m => AramaYardimcisi.TumKelimelerEslesiyor(
+                kelimeler, m.TcKimlikNo, m.Ad, m.Soyad, m.AdSoyad, m.Telefon, m.Email))
+            .ToList();
     }
 }

@@ -54,8 +54,11 @@ public class AileBireyiService
     public async Task<Sonuc> SilAsync(int id)
     {
         using var db = new AppDbContext();
-        var a = await db.AileBireyleri.FirstOrDefaultAsync(x => x.Id == id);
+        var a = await db.AileBireyleri.Include(x => x.Police).FirstOrDefaultAsync(x => x.Id == id);
         if (a == null) return Sonuc.Hata("Aile bireyi bulunamadı.");
+
+        var durumHatasi = DurumHatasi(a.Police);
+        if (durumHatasi != null) return Sonuc.Hata(durumHatasi);
 
         db.AileBireyleri.Remove(a);   // bağımlı yanlış girildiyse düzeltmek için gerçek silme
         await db.SaveChangesAsync();
@@ -79,8 +82,8 @@ public class AileBireyiService
         var police = await db.Policeler.Include(p => p.Musteri)
             .FirstOrDefaultAsync(p => p.Id == a.PoliceId);
         if (police == null) return "Poliçe bulunamadı.";
-        if (police.Durum == PoliceDurumu.Iptal)
-            return "İptal edilmiş poliçede aile bireyi değişikliği yapılamaz.";
+        var durumHatasi = DurumHatasi(police);
+        if (durumHatasi != null) return durumHatasi;
 
         if (police.Musteri.TcKimlikNo == a.TcKimlikNo)
             return "Poliçe sahibi zaten sigortalı, kendisini aile bireyi olarak ekleyemezsin.";
@@ -95,4 +98,12 @@ public class AileBireyiService
 
         return null;
     }
+
+    private static string? DurumHatasi(Police police) => police.Durum switch
+    {
+        PoliceDurumu.Iptal => "İptal edilmiş poliçede aile bireyi değişikliği yapılamaz.",
+        PoliceDurumu.Teklif => "Teklif durumundaki poliçede aile bireyi değişikliği yapılamaz.",
+        PoliceDurumu.Yenilendi => "Yenilenmiş poliçede aile bireyi değişikliği yapılamaz.",
+        _ => null
+    };
 }

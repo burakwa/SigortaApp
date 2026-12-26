@@ -1,109 +1,128 @@
+using System.ComponentModel;
+using SigortaApp.Models;
 using SigortaApp.UI;
 
 namespace SigortaApp.Forms;
 
-public class AnaForm : Form
+public partial class AnaForm : Form
 {
-    private readonly Panel _icerik;
-    private readonly FlowLayoutPanel _menu;
+    private readonly Kullanici? _kullanici;
     private readonly Dictionary<MenuButonu, Func<UserControl>> _sayfalar = new();
+    private readonly Dictionary<MenuButonu, UserControl> _olusturulanlar = new();
+    private MenuButonu? _aktif;
 
-    public AnaForm()
+    public bool CikisIstendi { get; private set; }
+
+    public AnaForm() : this(null)
     {
-        Text = "SigortaApp";
-        Size = new Size(1280, 800);
-        MinimumSize = new Size(1180, 650);
-        StartPosition = FormStartPosition.CenterScreen;
-        Font = Tema.Normal;
-        BackColor = Tema.Arkaplan;
-        DoubleBuffered = true;
-
-        // Sağ taraf: sayfaların yüklendiği alan
-        _icerik = new Panel
-        {
-            Dock = DockStyle.Fill,
-            BackColor = Tema.Arkaplan,
-            Padding = new Padding(36, 28, 36, 24)
-        };
-
-        // Sol taraf: sidebar
-        var sidebar = new Panel { Dock = DockStyle.Left, Width = 240, BackColor = Tema.Sidebar };
-
-        _menu = new FlowLayoutPanel
-        {
-            Dock = DockStyle.Fill,
-            FlowDirection = FlowDirection.TopDown,
-            WrapContents = false,
-            BackColor = Tema.Sidebar,
-            Padding = new Padding(0, 8, 0, 0)
-        };
-
-        // Logo alanı
-        var logoPanel = new Panel { Dock = DockStyle.Top, Height = 92, Padding = new Padding(0, 18, 0, 0) };
-        var lblAlt = new Label
-        {
-            Text = "Sağlık Sigortası Paneli",
-            Font = Tema.Kucuk,
-            ForeColor = Tema.SidebarSoluk,
-            Dock = DockStyle.Top,
-            Height = 24,
-            AutoSize = false,
-            Padding = new Padding(26, 0, 0, 0)
-        };
-        var lblAd = new Label
-        {
-            Text = "SigortaApp",
-            Font = new Font("Segoe UI Semibold", 16f),
-            ForeColor = Color.White,
-            Dock = DockStyle.Top,
-            Height = 36,
-            AutoSize = false,
-            TextAlign = ContentAlignment.MiddleLeft,
-            Padding = new Padding(26, 0, 0, 0)
-        };
-        logoPanel.Controls.Add(lblAlt);   // önce eklenen altta kalır
-        logoPanel.Controls.Add(lblAd);
-
-        sidebar.Controls.Add(_menu);      // Fill önce
-        sidebar.Controls.Add(logoPanel);  // Top sonra
-        Controls.Add(_icerik);            // Fill önce
-        Controls.Add(sidebar);            // Left sonra
-
-        var ilk = MenuEkle("Ana Sayfa", "\uE80F", () => new AnaSayfa());
-        MenuEkle("Müşteriler", "\uE716", () => new MusteriListeSayfasi());
-        MenuEkle("Poliçeler", "\uE8A5", () => new PoliceListeSayfasi());
-        MenuEkle("Hasarlar", "\uE7BA", () => new HasarListeSayfasi());
-
-        MenuEkle("Ürünler", "\uE7B8", () => new UrunListeSayfasi());
-        MenuEkle("Teminatlar", "\uE73E", () => new TeminatListeSayfasi());
-
-        Load += (_, _) => Git(ilk);
     }
 
-    private MenuButonu MenuEkle(string metin, string ikon, Func<UserControl> sayfaOlustur)
+    public AnaForm(Kullanici? kullanici)
     {
-        var btn = new MenuButonu { Text = metin, Ikon = ikon, Width = 216 };
-        btn.Click += (_, _) => Git(btn);
-        _sayfalar[btn] = sayfaOlustur;
-        _menu.Controls.Add(btn);
-        return btn;
+        _kullanici = kullanici;
+        InitializeComponent();
+
+        _sayfalar[btnAnaSayfa] = () => new AnaSayfa();
+        _sayfalar[btnMusteriler] = () => new MusteriListeSayfasi();
+        _sayfalar[btnPoliceler] = () => new PoliceListeSayfasi();
+        _sayfalar[btnHasarlar] = () => new HasarListeSayfasi();
+        _sayfalar[btnProvizyonlar] = () => new ProvizyonListeSayfasi();
+        _sayfalar[btnHatirlatmalar] = () => new HatirlatmalarSayfasi();
+        _sayfalar[btnRaporlar] = () => new RaporlarSayfasi();
+        _sayfalar[btnUrunler] = () => new UrunListeSayfasi();
+        _sayfalar[btnTeminatlar] = () => new TeminatListeSayfasi();
+        _sayfalar[btnTarifeler] = () => new TanimlarSayfasi();
+        _sayfalar[btnKurumlar] = () => new KurumListeSayfasi();
+        _sayfalar[btnKullanicilar] = () => new KullanicilarSayfasi(kullanici?.Id ?? 0);
+        _sayfalar[btnAyarlar] = () => new AyarlarSayfasi();
+
+        if (kullanici == null || kullanici.Rol != KullaniciRolu.Admin)
+            btnKullanicilar.Visible = false;
+
+        foreach (var btn in _sayfalar.Keys)
+        {
+            var dugme = btn;
+            dugme.Click += async (_, _) => await GitAsync(dugme);
+        }
+
+        btnParola.Click += async (_, _) => await ParolaDegistirAsync();
+        btnCikis.Click += (_, _) => CikisYap();
+        Load += async (_, _) =>
+        {
+            if (DesignMode || LicenseManager.UsageMode == LicenseUsageMode.Designtime) return;
+            await GitAsync(btnAnaSayfa);
+        };
+
+        if (kullanici != null)
+        {
+            lblKullaniciAd.Text = kullanici.AdSoyad;
+            lblKullaniciRol.Text = kullanici.RolMetni;
+        }
+        else
+        {
+            lblKullaniciAd.Text = "Demo Kullanıcı";
+            lblKullaniciRol.Text = "Giriş yapılmadı";
+            btnParola.Enabled = false;
+        }
     }
 
-    private void InitializeComponent()
+    private async Task ParolaDegistirAsync()
     {
-
+        if (_kullanici == null) return;
+        using var form = new ParolaDegistirFormu(_kullanici.Id);
+        if (form.ShowDialog(this) == DialogResult.OK)
+            MessageBox.Show(this, "Parolanız güncellendi.", "SigortaApp",
+                MessageBoxButtons.OK, MessageBoxIcon.Information);
     }
 
-    private void Git(MenuButonu hedef)
+    private void CikisYap()
     {
+        var cevap = MessageBox.Show(this,
+            "Oturumunuz kapatılacak ve giriş ekranına döneceksiniz. Devam edilsin mi?",
+            "Çıkış Yap", MessageBoxButtons.YesNo, MessageBoxIcon.Question);
+        if (cevap != DialogResult.Yes) return;
+
+        CikisIstendi = true;
+        Close();
+    }
+
+    private async Task GitAsync(MenuButonu hedef)
+    {
+        if (_aktif == hedef) return;
+        if (!_sayfalar.TryGetValue(hedef, out var olustur)) return;
+
+        _aktif = hedef;
         foreach (var b in _sayfalar.Keys)
             b.Aktif = b == hedef;
 
-        foreach (Control c in _icerik.Controls) c.Dispose();
-        _icerik.Controls.Clear();
+        foreach (var s in _olusturulanlar.Values)
+            s.Visible = false;
 
-        var sayfa = _sayfalar[hedef]();
-        sayfa.Dock = DockStyle.Fill;
-        _icerik.Controls.Add(sayfa);
+        var yeni = false;
+        if (!_olusturulanlar.TryGetValue(hedef, out var sayfa))
+        {
+            sayfa = olustur();
+            sayfa.Dock = DockStyle.Fill;
+            _olusturulanlar[hedef] = sayfa;
+            pnlIcerik.Controls.Add(sayfa);
+            yeni = true;
+        }
+
+        sayfa.Visible = true;
+        sayfa.BringToFront();
+
+        if (!yeni && sayfa is IYenilenebilirSayfa yenilenebilir)
+        {
+            try
+            {
+                await yenilenebilir.YenileAsync();
+            }
+            catch (Exception ex)
+            {
+                if (!IsDisposed && sayfa.Visible)
+                    MessageBox.Show(this, "Sayfa yenilenemedi: " + ex.Message, "SigortaApp",
+                        MessageBoxButtons.OK, MessageBoxIcon.Error);
+            }
+        }
     }
 }

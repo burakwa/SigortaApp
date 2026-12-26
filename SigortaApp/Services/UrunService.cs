@@ -1,5 +1,6 @@
-﻿using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore;
 using SigortaApp.Data;
+using SigortaApp.Helpers;
 using SigortaApp.Models;
 
 namespace SigortaApp.Services;
@@ -8,21 +9,28 @@ public class UrunService
 {
     // ---------- Ürün ----------
 
+    public async Task<List<Urun>> ListeleAsync(bool sadeceAktif = false)
+    {
+        using var db = new AppDbContext();
+        var q = db.Urunler.AsNoTracking().AsQueryable();
+        if (sadeceAktif) q = q.Where(u => u.Aktif);
+        return await q.OrderBy(u => u.Ad).ToListAsync();
+    }
+
     public async Task<List<UrunSatiri>> AraAsync(string? metin)
     {
         using var db = new AppDbContext();
-        var q = db.Urunler.AsNoTracking().Include(u => u.Teminatlar).AsQueryable();
+        var liste = await db.Urunler.AsNoTracking()
+            .Include(u => u.Teminatlar)
+            .OrderBy(u => u.Ad)
+            .ToListAsync();
 
-        if (!string.IsNullOrWhiteSpace(metin))
+        var kelimeler = AramaYardimcisi.KelimelereBol(metin);
+        if (kelimeler.Length > 0)
         {
-            foreach (var kelime in metin.Trim().Split(' ', StringSplitOptions.RemoveEmptyEntries))
-            {
-                var k = kelime;
-                q = q.Where(u => u.Kod.Contains(k) || u.Ad.Contains(k));
-            }
+            liste = liste.Where(u => AramaYardimcisi.TumKelimelerEslesiyor(
+                kelimeler, u.Kod, u.Ad, TurMetni(u.Tur))).ToList();
         }
-
-        var liste = await q.OrderBy(u => u.Ad).ToListAsync();
 
         return liste.Select(u => new UrunSatiri
         {

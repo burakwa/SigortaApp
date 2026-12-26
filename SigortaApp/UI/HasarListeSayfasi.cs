@@ -1,185 +1,93 @@
-﻿using SigortaApp.Forms;
+using System.ComponentModel;
+using SigortaApp.Forms;
 using SigortaApp.Models;
 using SigortaApp.Services;
 
 namespace SigortaApp.UI;
 
-public class HasarListeSayfasi : UserControl
+public partial class HasarListeSayfasi : UserControl, IYenilenebilirSayfa
 {
     private readonly HasarService _servis = new();
-    private readonly AramaKutusu _ara;
-    private readonly DataGridView _grid;
-    private readonly Label _lblSayi;
-    private readonly System.Windows.Forms.Timer _aramaZamanlayici = new() { Interval = 300 };
+    private CancellationTokenSource? _aramaCts;
+    private int _yuklemeSurum;
 
     public HasarListeSayfasi()
     {
-        BackColor = Tema.Arkaplan;
+        InitializeComponent();
 
-        // --- Başlık ---
-        var header = new Panel { Dock = DockStyle.Top, Height = 86 };
-        var lblAlt = new Label
+        Tema.FormUygula(this);
+        Tema.GridUygula(gridHasarlar);
+        Tema.SagaHizala(colTutar);
+        colTarih.DefaultCellStyle.Format = "dd.MM.yyyy";
+        colPoliceNo.DefaultCellStyle.Font = Tema.Kalin;
+        colTutar.DefaultCellStyle.Format = "N2";
+        cmbDurum.SelectedIndex = 0;
+
+        gridHasarlar.CellFormatting += (_, e) =>
         {
-            Text = "Hasar kayıtlarını görüntüle, yeni hasar gir ve durumunu güncelle",
-            Font = Tema.Normal,
-            ForeColor = Tema.MetinSoluk,
-            Dock = DockStyle.Top,
-            Height = 28,
-            AutoSize = false
-        };
-        var lblBaslik = new Label
-        {
-            Text = "Hasarlar",
-            Font = Tema.Baslik,
-            ForeColor = Tema.Metin,
-            Dock = DockStyle.Top,
-            Height = 50,
-            AutoSize = false,
-            TextAlign = ContentAlignment.MiddleLeft
-        };
-        header.Controls.Add(lblAlt);
-        header.Controls.Add(lblBaslik);
-
-        // --- Araç çubuğu ---
-        var toolbar = new Panel { Dock = DockStyle.Top, Height = 66 };
-
-        _ara = new AramaKutusu("Poliçe no, müşteri veya açıklama ara...")
-        {
-            Location = new Point(0, 8),
-            Size = new Size(380, 42)
-        };
-
-        var butonlar = new FlowLayoutPanel
-        {
-            Dock = DockStyle.Right,
-            Width = 320,
-            FlowDirection = FlowDirection.RightToLeft,
-            Padding = new Padding(0, 8, 0, 0)
-        };
-        var btnYeni = new YuvarlakButon
-        {
-            Text = "+  Yeni Hasar",
-            Width = 140,
-            Margin = new Padding(10, 0, 0, 0)
-        };
-        var btnDuzenle = new YuvarlakButon
-        {
-            Text = "Düzenle",
-            Width = 100,
-            Stil = ButonStili.Ikincil,
-            Margin = new Padding(10, 0, 0, 0)
-        };
-        butonlar.Controls.Add(btnYeni);
-        butonlar.Controls.Add(btnDuzenle);
-
-        toolbar.Controls.Add(butonlar);
-        toolbar.Controls.Add(_ara);
-
-        // --- Alt bilgi ---
-        _lblSayi = new Label
-        {
-            Dock = DockStyle.Bottom,
-            Height = 32,
-            AutoSize = false,
-            ForeColor = Tema.MetinSoluk,
-            Font = Tema.Kucuk,
-            TextAlign = ContentAlignment.BottomLeft
-        };
-
-        // --- Kart + tablo ---
-        var kart = new KartPanel { Dock = DockStyle.Fill };
-
-        _grid = new DataGridView
-        {
-            Dock = DockStyle.Fill,
-            AutoGenerateColumns = false,
-            AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.Fill
-        };
-        _grid.Columns.Add(Kolon("HasarTarihi", "HASAR TARİHİ", 13, "dd.MM.yyyy"));
-
-        var noKolon = Kolon("PoliceNo", "POLİÇE NO", 15);
-        noKolon.DefaultCellStyle.Font = Tema.Kalin;
-        _grid.Columns.Add(noKolon);
-
-        _grid.Columns.Add(Kolon("MusteriAdSoyad", "MÜŞTERİ", 20));
-        _grid.Columns.Add(Kolon("Aciklama", "AÇIKLAMA", 27));
-        _grid.Columns.Add(Kolon("Tutar", "TUTAR (₺)", 12, "N2"));
-        _grid.Columns.Add(Kolon("Durum", "DURUM", 13));
-        kart.Controls.Add(_grid);
-
-        Controls.Add(kart);
-        Controls.Add(_lblSayi);
-        Controls.Add(toolbar);
-        Controls.Add(header);
-
-        Tema.Uygula(this);
-
-        // Durum sütununu renklendir
-        _grid.CellFormatting += (_, e) =>
-        {
-            if (e.RowIndex < 0 || _grid.Columns[e.ColumnIndex].DataPropertyName != "Durum") return;
+            if (e.RowIndex < 0 || gridHasarlar.Columns[e.ColumnIndex].DataPropertyName != "Durum") return;
             e.CellStyle.Font = Tema.Kalin;
-            e.CellStyle.ForeColor = (e.Value as string) switch
-            {
-                "Ödendi" => Tema.Basari,
-                "Onaylandı" => Tema.Birincil,
-                "Reddedildi" => Tema.Tehlike,
-                _ => Color.FromArgb(217, 119, 6)   // Beklemede: amber
-            };
+            e.CellStyle.ForeColor = Tema.HasarDurumRengi(e.Value as string ?? "");
         };
 
-        // --- Olaylar ---
         btnYeni.Click += async (_, _) => await YeniAsync();
         btnDuzenle.Click += async (_, _) => await DuzenleAsync();
-        _grid.CellDoubleClick += async (_, e) =>
+        gridHasarlar.CellDoubleClick += async (_, e) =>
         {
             if (e.RowIndex >= 0) await DuzenleAsync();
         };
-
-        _ara.Kutu.TextChanged += (_, _) =>
+        gridHasarlar.SelectionChanged += (_, _) => SecimGuncelle();
+        araHasar.Kutu.TextChanged += AramaDegisti;
+        cmbDurum.SelectedIndexChanged += async (_, _) =>
         {
-            _aramaZamanlayici.Stop();
-            _aramaZamanlayici.Start();
+            if (cmbDurum.SelectedIndex >= 0) await YukleAsync();
         };
-        _aramaZamanlayici.Tick += async (_, _) =>
-        {
-            _aramaZamanlayici.Stop();
-            await YukleAsync();
-        };
+        SecimGuncelle();
     }
 
-    private static DataGridViewTextBoxColumn Kolon(string alan, string baslik, float agirlik, string? bicim = null)
-    {
-        var k = new DataGridViewTextBoxColumn
-        {
-            DataPropertyName = alan,
-            HeaderText = baslik,
-            FillWeight = agirlik
-        };
-        if (bicim != null) k.DefaultCellStyle.Format = bicim;
-        return k;
-    }
+    public async Task YenileAsync() => await YukleAsync();
 
     protected override async void OnLoad(EventArgs e)
     {
         base.OnLoad(e);
+        if (DesignMode || LicenseManager.UsageMode == LicenseUsageMode.Designtime) return;
         await YukleAsync();
     }
 
-    protected override void Dispose(bool disposing)
+    private async void AramaDegisti(object? sender, EventArgs e)
     {
-        if (disposing) _aramaZamanlayici.Dispose();
-        base.Dispose(disposing);
+        _aramaCts?.Cancel();
+        _aramaCts?.Dispose();
+        _aramaCts = new CancellationTokenSource();
+        var token = _aramaCts.Token;
+        try
+        {
+            await Task.Delay(300, token);
+            if (!IsDisposed) await YukleAsync();
+        }
+        catch (OperationCanceledException)
+        {
+        }
     }
 
     private async Task YukleAsync()
     {
-        var liste = await _servis.AraAsync(_ara.Kutu.Text);
-        _grid.DataSource = liste;
-        _lblSayi.Text = $"{liste.Count} hasar kaydı listeleniyor";
+        int surum = ++_yuklemeSurum;
+        var durum = cmbDurum.SelectedItem as string ?? "Tümü";
+        var liste = await _servis.AraAsync(araHasar.Kutu.Text, durum);
+        if (IsDisposed || surum != _yuklemeSurum) return;
+        gridHasarlar.DataSource = liste;
+        lblSayi.Text = $"{liste.Count} hasar kaydı listeleniyor";
+        SecimGuncelle();
     }
 
-    private HasarSatiri? Secili() => _grid.CurrentRow?.DataBoundItem as HasarSatiri;
+    private HasarSatiri? Secili() => gridHasarlar.CurrentRow?.DataBoundItem as HasarSatiri;
+
+    private void SecimGuncelle()
+    {
+        var satir = Secili();
+        btnDuzenle.Enabled = satir != null && satir.DurumKodu != HasarDurumu.Odendi;
+    }
 
     private async Task YeniAsync()
     {
@@ -194,7 +102,8 @@ public class HasarListeSayfasi : UserControl
 
         if (satir.DurumKodu == HasarDurumu.Odendi)
         {
-            MessageBox.Show("Ödenmiş hasar kaydı değiştirilemez.");
+            MessageBox.Show(FindForm(), "Ödenmiş hasar kaydı değiştirilemez.", "Hasar",
+                MessageBoxButtons.OK, MessageBoxIcon.Information);
             return;
         }
 

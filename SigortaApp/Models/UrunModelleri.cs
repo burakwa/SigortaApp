@@ -9,6 +9,7 @@ public class Urun
     public string? Aciklama { get; set; }
     public bool Aktif { get; set; } = true;
 
+    public string Gorunum => $"{Ad}";
     public List<UrunTeminati> Teminatlar { get; set; } = new();
     public List<TarifeSatiri> Tarifeler { get; set; } = new();
 }

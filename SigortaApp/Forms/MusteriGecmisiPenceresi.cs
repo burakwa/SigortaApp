@@ -4,184 +4,55 @@ using SigortaApp.UI;
 
 namespace SigortaApp.Forms;
 
-public class MusteriGecmisiPenceresi : Form
+public partial class MusteriGecmisiPenceresi : Form
 {
     private readonly MusteriGecmisService _servis = new();
     private readonly int _musteriId;
+    private MusteriGecmisi? _gecmis;
 
-    private readonly Label _lblBaslik = new()
+    public MusteriGecmisiPenceresi() : this(0)
     {
-        Text = "Müşteri Geçmişi",
-        Font = Tema.Baslik,
-        ForeColor = Tema.Metin,
-        Dock = DockStyle.Top,
-        Height = 50,
-        AutoSize = false,
-        TextAlign = ContentAlignment.MiddleLeft
-    };
-    private readonly Label _lblAlt = new()
-    {
-        Font = Tema.Normal,
-        ForeColor = Tema.MetinSoluk,
-        Dock = DockStyle.Top,
-        Height = 28,
-        AutoSize = false
-    };
-
-    private readonly OzetKarti _kartPolice = new("TOPLAM POLİÇE");
-    private readonly OzetKarti _kartPrim = new("TOPLAM PRİM");
-    private readonly OzetKarti _kartHasar = new("HASAR KAYDI");
-    private readonly OzetKarti _kartOdenen = new("ÖDENEN HASAR");
-
-    private readonly YuvarlakButon _btnPolice = new() { Text = "Poliçeler", Width = 160, Margin = new Padding(0, 0, 10, 0) };
-    private readonly YuvarlakButon _btnHasar = new() { Text = "Hasarlar", Width = 160, Margin = new Padding(0, 0, 10, 0) };
-
-    private readonly DataGridView _gridPolice;
-    private readonly DataGridView _gridHasar;
-    private readonly Label _lblBilgi = new()
-    {
-        Dock = DockStyle.Bottom,
-        Height = 32,
-        AutoSize = false,
-        ForeColor = Tema.MetinSoluk,
-        Font = Tema.Kucuk,
-        TextAlign = ContentAlignment.BottomLeft
-    };
+    }
 
     public MusteriGecmisiPenceresi(int musteriId)
     {
         _musteriId = musteriId;
+        InitializeComponent();
 
-        Text = "Müşteri Geçmişi";
-        ClientSize = new Size(1000, 700);
-        MinimumSize = new Size(900, 600);
-        StartPosition = FormStartPosition.CenterParent;
-        BackColor = Tema.Arkaplan;
-        Font = Tema.Normal;
-        Padding = new Padding(28);
-        KeyPreview = true;
-        KeyDown += (_, e) => { if (e.KeyCode == Keys.Escape) Close(); };
+        Tema.GridUygula(gridPolice);
+        Tema.GridUygula(gridHasar);
 
-        // --- Başlık ---
-        var header = new Panel { Dock = DockStyle.Top, Height = 84 };
-        header.Controls.Add(_lblAlt);      // önce eklenen altta kalır
-        header.Controls.Add(_lblBaslik);
+        colPoliceBaslangic.DefaultCellStyle.Format = "dd.MM.yyyy";
+        colPoliceBitis.DefaultCellStyle.Format = "dd.MM.yyyy";
+        colPolicePrim.DefaultCellStyle.Format = "N2";
+        colPoliceNo.DefaultCellStyle.Font = Tema.Kalin;
+        colHasarTarihi.DefaultCellStyle.Format = "dd.MM.yyyy";
+        colHasarTutar.DefaultCellStyle.Format = "N2";
+        colHasarPoliceNo.DefaultCellStyle.Font = Tema.Kalin;
 
-        // --- Özet kartları ---
-        var kartlar = new TableLayoutPanel
+        gridPolice.CellFormatting += (_, e) =>
         {
-            Dock = DockStyle.Top,
-            Height = 118,
-            ColumnCount = 4,
-            RowCount = 1,
-            Padding = new Padding(0, 0, 0, 14)
-        };
-        for (int i = 0; i < 4; i++)
-            kartlar.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 25));
-        kartlar.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-
-        foreach (var k in new[] { _kartPolice, _kartPrim, _kartHasar, _kartOdenen })
-        {
-            k.Dock = DockStyle.Fill;
-            k.Margin = new Padding(0, 0, 12, 0);
-            kartlar.Controls.Add(k);
-        }
-        _kartOdenen.Margin = Padding.Empty;
-
-        // --- Sekme düğmeleri ---
-        var sekmeler = new FlowLayoutPanel
-        {
-            Dock = DockStyle.Top,
-            Height = 56,
-            FlowDirection = FlowDirection.LeftToRight,
-            Padding = new Padding(0, 4, 0, 0)
-        };
-        sekmeler.Controls.Add(_btnPolice);
-        sekmeler.Controls.Add(_btnHasar);
-
-        // --- Kart + iki tablo (aynı yerde, biri görünür) ---
-        var kart = new KartPanel { Dock = DockStyle.Fill };
-
-        _gridPolice = GridOlustur();
-        var noKolon = Kolon("PoliceNo", "POLİÇE NO", 20);
-        noKolon.DefaultCellStyle.Font = Tema.Kalin;
-        _gridPolice.Columns.Add(noKolon);
-        _gridPolice.Columns.Add(Kolon("BaslangicTarihi", "BAŞLANGIÇ", 18, "dd.MM.yyyy"));
-        _gridPolice.Columns.Add(Kolon("BitisTarihi", "BİTİŞ", 18, "dd.MM.yyyy"));
-        _gridPolice.Columns.Add(Kolon("Prim", "PRİM (₺)", 22, "N2"));
-        _gridPolice.Columns.Add(Kolon("Durum", "DURUM", 22));
-
-        _gridHasar = GridOlustur();
-        _gridHasar.Columns.Add(Kolon("HasarTarihi", "HASAR TARİHİ", 16, "dd.MM.yyyy"));
-        var hasarNo = Kolon("PoliceNo", "POLİÇE NO", 18);
-        hasarNo.DefaultCellStyle.Font = Tema.Kalin;
-        _gridHasar.Columns.Add(hasarNo);
-        _gridHasar.Columns.Add(Kolon("Aciklama", "AÇIKLAMA", 34));
-        _gridHasar.Columns.Add(Kolon("Tutar", "TUTAR (₺)", 16, "N2"));
-        _gridHasar.Columns.Add(Kolon("Durum", "DURUM", 16));
-
-        kart.Controls.Add(_gridPolice);
-        kart.Controls.Add(_gridHasar);
-
-        // Eklenme sırası önemli: Fill en önce, sonra Bottom, sonra Top'lar
-        Controls.Add(kart);
-        Controls.Add(_lblBilgi);
-        Controls.Add(sekmeler);
-        Controls.Add(kartlar);
-        Controls.Add(header);
-
-        Tema.Uygula(this);
-
-        // Durum sütunlarını renklendir
-        _gridPolice.CellFormatting += (_, e) =>
-        {
-            if (e.RowIndex < 0 || _gridPolice.Columns[e.ColumnIndex].DataPropertyName != "Durum") return;
+            if (e.RowIndex < 0 || gridPolice.Columns[e.ColumnIndex].DataPropertyName != "Durum") return;
             e.CellStyle.Font = Tema.Kalin;
-            e.CellStyle.ForeColor = (e.Value as string) switch
-            {
-                "Aktif" => Tema.Basari,
-                "İptal" => Tema.Tehlike,
-                _ => Color.FromArgb(217, 119, 6)   // Süresi Dolmuş
-            };
+            e.CellStyle.ForeColor = Tema.PoliceDurumRengi(e.Value as string ?? "");
         };
-        _gridHasar.CellFormatting += (_, e) =>
+        gridHasar.CellFormatting += (_, e) =>
         {
-            if (e.RowIndex < 0 || _gridHasar.Columns[e.ColumnIndex].DataPropertyName != "Durum") return;
+            if (e.RowIndex < 0 || gridHasar.Columns[e.ColumnIndex].DataPropertyName != "Durum") return;
             e.CellStyle.Font = Tema.Kalin;
-            e.CellStyle.ForeColor = (e.Value as string) switch
-            {
-                "Ödendi" => Tema.Basari,
-                "Onaylandı" => Tema.Birincil,
-                "Reddedildi" => Tema.Tehlike,
-                _ => Color.FromArgb(217, 119, 6)   // Beklemede
-            };
+            e.CellStyle.ForeColor = Tema.HasarDurumRengi(e.Value as string ?? "");
         };
 
-        _btnPolice.Click += (_, _) => Sekme(0);
-        _btnHasar.Click += (_, _) => Sekme(1);
+        keyPreviewHandler();
+        btnPolice.Click += (_, _) => Sekme(0);
+        btnHasar.Click += (_, _) => Sekme(1);
         Sekme(0);
     }
 
-    private static DataGridView GridOlustur() => new()
+    private void keyPreviewHandler()
     {
-        Dock = DockStyle.Fill,
-        AutoGenerateColumns = false,
-        AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.Fill
-    };
-
-    private static DataGridViewTextBoxColumn Kolon(string alan, string baslik, float agirlik, string? bicim = null)
-    {
-        var k = new DataGridViewTextBoxColumn
-        {
-            DataPropertyName = alan,
-            HeaderText = baslik,
-            FillWeight = agirlik
-        };
-        if (bicim != null) k.DefaultCellStyle.Format = bicim;
-        return k;
+        KeyDown += (_, e) => { if (e.KeyCode == Keys.Escape) Close(); };
     }
-
-    private MusteriGecmisi? _gecmis;
 
     protected override async void OnLoad(EventArgs e)
     {
@@ -196,39 +67,43 @@ public class MusteriGecmisiPenceresi : Form
         }
 
         var m = _gecmis.Musteri;
-        _lblBaslik.Text = m.AdSoyad;
-        _lblAlt.Text = $"Müşteri geçmişi  ·  T.C. {m.TcKimlikNo}  ·  {m.Telefon}  ·  Kayıt: {m.KayitTarihi:dd.MM.yyyy}";
+        lblBaslik.Text = m.AdSoyad;
+        lblAlt.Text = $"Müşteri geçmişi  ·  T.C. {m.TcKimlikNo}  ·  {m.Telefon}  ·  Kayıt: {m.KayitTarihi:dd.MM.yyyy}";
 
-        _kartPolice.Deger = _gecmis.Policeler.Count.ToString();
-        _kartPolice.Alt = $"{_gecmis.AktifPoliceSayisi} aktif";
+        kartPolice.Deger = _gecmis.Policeler.Count.ToString();
+        kartPolice.Alt = $"{_gecmis.AktifPoliceSayisi} aktif";
 
-        _kartPrim.Deger = $"{_gecmis.ToplamPrim:N2} ₺";
-        _kartPrim.Alt = "iptal edilenler hariç";
+        kartPrim.Deger = $"{_gecmis.ToplamPrim:N2} ₺";
+        kartPrim.Alt = "iptal edilenler hariç";
 
-        _kartHasar.Deger = _gecmis.Hasarlar.Count.ToString();
-        _kartHasar.Alt = $"{_gecmis.BekleyenHasarSayisi} beklemede";
+        kartHasar.Deger = _gecmis.Hasarlar.Count.ToString();
+        kartHasar.Alt = $"{_gecmis.BekleyenHasarSayisi} beklemede";
 
-        _kartOdenen.Deger = $"{_gecmis.OdenenHasarTutari:N2} ₺";
-        _kartOdenen.Alt = $"{_gecmis.OdenenHasarSayisi} ödenen kayıt";
+        kartOdenen.Deger = $"{_gecmis.OdenenHasarTutari:N2} ₺";
+        kartOdenen.Alt = $"{_gecmis.OdenenHasarSayisi} ödenen kayıt";
 
-        _btnPolice.Text = $"Poliçeler ({_gecmis.Policeler.Count})";
-        _btnHasar.Text = $"Hasarlar ({_gecmis.Hasarlar.Count})";
+        btnPolice.Text = $"Poliçeler ({_gecmis.Policeler.Count})";
+        btnHasar.Text = $"Hasarlar ({_gecmis.Hasarlar.Count})";
 
-        _gridPolice.DataSource = _gecmis.Policeler;
-        _gridHasar.DataSource = _gecmis.Hasarlar;
+        gridPolice.DataSource = _gecmis.Policeler;
+        gridHasar.DataSource = _gecmis.Hasarlar;
         Sekme(0);
     }
 
     private void Sekme(int sira)
     {
-        _gridPolice.Visible = sira == 0;
-        _gridHasar.Visible = sira == 1;
-        _btnPolice.Stil = sira == 0 ? ButonStili.Birincil : ButonStili.Ikincil;
-        _btnHasar.Stil = sira == 1 ? ButonStili.Birincil : ButonStili.Ikincil;
+        gridPolice.Visible = sira == 0;
+        gridHasar.Visible = sira == 1;
+        btnPolice.Stil = sira == 0 ? ButonStili.Birincil : ButonStili.Ikincil;
+        btnHasar.Stil = sira == 1 ? ButonStili.Birincil : ButonStili.Ikincil;
 
-        if (_gecmis == null) { _lblBilgi.Text = ""; return; }
+        if (_gecmis == null)
+        {
+            lblBilgi.Text = "";
+            return;
+        }
 
-        _lblBilgi.Text = sira == 0
+        lblBilgi.Text = sira == 0
             ? (_gecmis.Policeler.Count == 0 ? "Bu müşterinin poliçesi bulunmuyor" : $"{_gecmis.Policeler.Count} poliçe")
             : (_gecmis.Hasarlar.Count == 0 ? "Bu müşterinin hasar kaydı bulunmuyor" : $"{_gecmis.Hasarlar.Count} hasar kaydı");
     }

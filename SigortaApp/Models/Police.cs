@@ -37,4 +37,5 @@ public class Police
     public List<Hasar> Hasarlar { get; set; } = new();
     public List<PoliceTeminati> Teminatlar { get; set; } = new();
     public List<Zeyil> Zeyiller { get; set; } = new();
+    public List<Odeme> Odemeler { get; set; } = new();
 }

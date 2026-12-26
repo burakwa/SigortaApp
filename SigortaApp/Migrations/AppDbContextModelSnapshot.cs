@@ -15,7 +15,7 @@ namespace SigortaApp.Migrations
         protected override void BuildModel(ModelBuilder modelBuilder)
         {
 #pragma warning disable 612, 618
-            modelBuilder.HasAnnotation("ProductVersion", "8.0.31");
+            modelBuilder.HasAnnotation("ProductVersion", "8.0.34");
 
             modelBuilder.Entity("SigortaApp.Models.AileBireyi", b =>
                 {
@@ -84,6 +84,9 @@ namespace SigortaApp.Migrations
                     b.Property<int>("PoliceId")
                         .HasColumnType("INTEGER");
 
+                    b.Property<int?>("PoliceTeminatiId")
+                        .HasColumnType("INTEGER");
+
                     b.Property<decimal>("Tutar")
                         .HasPrecision(18, 2)
                         .HasColumnType("TEXT");
@@ -91,6 +94,8 @@ namespace SigortaApp.Migrations
                     b.HasKey("Id");
 
                     b.HasIndex("PoliceId");
+
+                    b.HasIndex("PoliceTeminatiId");
 
                     b.ToTable("Hasarlar");
                 });
@@ -114,6 +119,90 @@ namespace SigortaApp.Migrations
                         .IsUnique();
 
                     b.ToTable("KisaDonemOranlari");
+                });
+
+            modelBuilder.Entity("SigortaApp.Models.Kullanici", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("AdSoyad")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<bool>("Aktif")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("KullaniciAdi")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("OlusturmaTarihi")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("ParolaHash")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("ParolaSalt")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("Rol")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTime?>("SonGirisTarihi")
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("KullaniciAdi")
+                        .IsUnique();
+
+                    b.ToTable("Kullanicilar");
+                });
+
+            modelBuilder.Entity("SigortaApp.Models.Kurum", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Ad")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<bool>("Aktif")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<decimal>("IndirimOrani")
+                        .HasPrecision(5, 2)
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Notlar")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Sehir")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("SozlesmeBaslangic")
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime?>("SozlesmeBitis")
+                        .HasColumnType("TEXT");
+
+                    b.Property<string>("Telefon")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("Tur")
+                        .HasColumnType("INTEGER");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("Kurumlar");
                 });
 
             modelBuilder.Entity("SigortaApp.Models.Musteri", b =>
@@ -159,6 +248,39 @@ namespace SigortaApp.Migrations
                         .IsUnique();
 
                     b.ToTable("Musteriler");
+                });
+
+            modelBuilder.Entity("SigortaApp.Models.Odeme", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTime?>("OdemeTarihi")
+                        .HasColumnType("TEXT");
+
+                    b.Property<bool>("OdendiMi")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("PoliceId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("TaksitNo")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<decimal>("Tutar")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("VadeTarihi")
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("PoliceId", "TaksitNo")
+                        .IsUnique();
+
+                    b.ToTable("Odemeler");
                 });
 
             modelBuilder.Entity("SigortaApp.Models.Police", b =>
@@ -279,6 +401,108 @@ namespace SigortaApp.Migrations
                     b.HasIndex("TeminatId");
 
                     b.ToTable("PoliceTeminatlari");
+                });
+
+            modelBuilder.Entity("SigortaApp.Models.Provizyon", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Aciklama")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("Durum")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTime>("GecerlilikBitis")
+                        .HasColumnType("TEXT");
+
+                    b.Property<int?>("KurumId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<decimal?>("OnaylananTutar")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("TEXT");
+
+                    b.Property<int>("PoliceId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("PoliceTeminatiId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("ProvizyonNo")
+                        .IsRequired()
+                        .HasColumnType("TEXT");
+
+                    b.Property<decimal>("TahminiTutar")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("TEXT");
+
+                    b.Property<DateTime>("TalepTarihi")
+                        .HasColumnType("TEXT");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("KurumId");
+
+                    b.HasIndex("PoliceId");
+
+                    b.HasIndex("PoliceTeminatiId");
+
+                    b.HasIndex("ProvizyonNo")
+                        .IsUnique();
+
+                    b.ToTable("Provizyonlar");
+                });
+
+            modelBuilder.Entity("SigortaApp.Models.SaglikBeyani", b =>
+                {
+                    b.Property<int>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("INTEGER");
+
+                    b.Property<string>("Aciklama")
+                        .HasColumnType("TEXT");
+
+                    b.Property<bool>("AileGecmisiVar")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<bool>("AlerjiVar")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("BoyCm")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<bool>("DuzenliIlacKullaniyor")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<bool>("GecirilmisAmeliyatVar")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<DateTime>("GuncellemeTarihi")
+                        .HasColumnType("TEXT");
+
+                    b.Property<decimal>("KiloKg")
+                        .HasPrecision(6, 2)
+                        .HasColumnType("TEXT");
+
+                    b.Property<bool>("KronikHastalikVar")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<int>("MusteriId")
+                        .HasColumnType("INTEGER");
+
+                    b.Property<bool>("SigaraKullaniyor")
+                        .HasColumnType("INTEGER");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("MusteriId")
+                        .IsUnique();
+
+                    b.ToTable("SaglikBeyanlari");
                 });
 
             modelBuilder.Entity("SigortaApp.Models.TarifeSatiri", b =>
@@ -492,6 +716,24 @@ namespace SigortaApp.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
 
+                    b.HasOne("SigortaApp.Models.PoliceTeminati", "PoliceTeminati")
+                        .WithMany()
+                        .HasForeignKey("PoliceTeminatiId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.Navigation("Police");
+
+                    b.Navigation("PoliceTeminati");
+                });
+
+            modelBuilder.Entity("SigortaApp.Models.Odeme", b =>
+                {
+                    b.HasOne("SigortaApp.Models.Police", "Police")
+                        .WithMany("Odemeler")
+                        .HasForeignKey("PoliceId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
                     b.Navigation("Police");
                 });
 
@@ -530,6 +772,43 @@ namespace SigortaApp.Migrations
                     b.Navigation("Police");
 
                     b.Navigation("Teminat");
+                });
+
+            modelBuilder.Entity("SigortaApp.Models.Provizyon", b =>
+                {
+                    b.HasOne("SigortaApp.Models.Kurum", "Kurum")
+                        .WithMany()
+                        .HasForeignKey("KurumId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("SigortaApp.Models.Police", "Police")
+                        .WithMany()
+                        .HasForeignKey("PoliceId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("SigortaApp.Models.PoliceTeminati", "PoliceTeminati")
+                        .WithMany()
+                        .HasForeignKey("PoliceTeminatiId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("Kurum");
+
+                    b.Navigation("Police");
+
+                    b.Navigation("PoliceTeminati");
+                });
+
+            modelBuilder.Entity("SigortaApp.Models.SaglikBeyani", b =>
+                {
+                    b.HasOne("SigortaApp.Models.Musteri", "Musteri")
+                        .WithMany()
+                        .HasForeignKey("MusteriId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Musteri");
                 });
 
             modelBuilder.Entity("SigortaApp.Models.TarifeSatiri", b =>
@@ -583,6 +862,8 @@ namespace SigortaApp.Migrations
                     b.Navigation("AileBireyleri");
 
                     b.Navigation("Hasarlar");
+
+                    b.Navigation("Odemeler");
 
                     b.Navigation("Teminatlar");
 

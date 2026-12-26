@@ -1,190 +1,84 @@
-﻿using SigortaApp.Forms;
+using System.ComponentModel;
+using SigortaApp.Forms;
 using SigortaApp.Models;
 using SigortaApp.Services;
 
 namespace SigortaApp.UI;
 
-public class MusteriListeSayfasi : UserControl
+public partial class MusteriListeSayfasi : UserControl, IYenilenebilirSayfa
 {
     private readonly MusteriService _servis = new();
-    private readonly AramaKutusu _ara;
-    private readonly DataGridView _grid;
-    private readonly Label _lblSayi;
-    private readonly System.Windows.Forms.Timer _aramaZamanlayici = new() { Interval = 300 };
+    private CancellationTokenSource? _aramaCts;
+    private int _yuklemeSurum;
 
     public MusteriListeSayfasi()
     {
-        BackColor = Tema.Arkaplan;
+        InitializeComponent();
 
-        // --- Başlık ---
-        var header = new Panel { Dock = DockStyle.Top, Height = 86 };
-        var lblAlt = new Label
-        {
-            Text = "Müşteri ve sigortalı kayıtlarını görüntüle, ekle ve düzenle",
-            Font = Tema.Normal,
-            ForeColor = Tema.MetinSoluk,
-            Dock = DockStyle.Top,
-            Height = 28,
-            AutoSize = false
-        };
-        var lblBaslik = new Label
-        {
-            Text = "Müşteriler",
-            Font = Tema.Baslik,
-            ForeColor = Tema.Metin,
-            Dock = DockStyle.Top,
-            Height = 50,
-            AutoSize = false,
-            TextAlign = ContentAlignment.MiddleLeft
-        };
-        header.Controls.Add(lblAlt);      // önce eklenen altta kalır
-        header.Controls.Add(lblBaslik);
+        Tema.GridUygula(gridMusteriler);
+        colAdSoyad.DefaultCellStyle.Font = Tema.Kalin;
+        colDogum.DefaultCellStyle.Format = "dd.MM.yyyy";
+        colKayit.DefaultCellStyle.Format = "dd.MM.yyyy HH:mm";
 
-        // --- Araç çubuğu ---
-        var toolbar = new Panel { Dock = DockStyle.Top, Height = 66 };
-
-        _ara = new AramaKutusu("TC, ad soyad veya telefon ara...")
-        {
-            Location = new Point(0, 8),
-            Size = new Size(300, 42)
-        };
-
-        var butonlar = new FlowLayoutPanel
-        {
-            Dock = DockStyle.Right,
-            Width = 520,
-            FlowDirection = FlowDirection.RightToLeft,
-            Padding = new Padding(0, 8, 0, 0)
-        };
-        var btnYeni = new YuvarlakButon
-        {
-            Text = "+  Yeni Müşteri",
-            Width = 150,
-            Margin = new Padding(10, 0, 0, 0)
-        };
-        var btnDuzenle = new YuvarlakButon
-        {
-            Text = "Düzenle",
-            Width = 100,
-            Stil = ButonStili.Ikincil,
-            Margin = new Padding(10, 0, 0, 0)
-        };
-        var btnGecmis = new YuvarlakButon
-        {
-            Text = "Geçmiş",
-            Width = 100,
-            Stil = ButonStili.Ikincil,
-            Margin = new Padding(10, 0, 0, 0)
-        };
-        var btnSil = new YuvarlakButon
-        {
-            Text = "Sil",
-            Width = 80,
-            Stil = ButonStili.Tehlike,
-            Margin = new Padding(10, 0, 0, 0)
-        };
-        butonlar.Controls.Add(btnYeni);
-        butonlar.Controls.Add(btnDuzenle);
-        butonlar.Controls.Add(btnGecmis);
-        butonlar.Controls.Add(btnSil);
-
-        toolbar.Controls.Add(butonlar);
-        toolbar.Controls.Add(_ara);
-
-        // --- Alt bilgi ---
-        _lblSayi = new Label
-        {
-            Dock = DockStyle.Bottom,
-            Height = 32,
-            AutoSize = false,
-            ForeColor = Tema.MetinSoluk,
-            Font = Tema.Kucuk,
-            TextAlign = ContentAlignment.BottomLeft
-        };
-
-        // --- Kart + tablo ---
-        var kart = new KartPanel { Dock = DockStyle.Fill };
-
-        _grid = new DataGridView
-        {
-            Dock = DockStyle.Fill,
-            AutoGenerateColumns = false,
-            AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.Fill
-        };
-        _grid.Columns.Add(Kolon("TcKimlikNo", "T.C. KİMLİK NO", 18));
-
-        var adKolon = Kolon("AdSoyad", "AD SOYAD", 28);
-        adKolon.DefaultCellStyle.Font = Tema.Kalin;
-        _grid.Columns.Add(adKolon);
-
-        _grid.Columns.Add(Kolon("Telefon", "TELEFON", 18));
-        _grid.Columns.Add(Kolon("DogumTarihi", "DOĞUM TARİHİ", 16, "dd.MM.yyyy"));
-        _grid.Columns.Add(Kolon("KayitTarihi", "KAYIT TARİHİ", 20, "dd.MM.yyyy HH:mm"));
-        kart.Controls.Add(_grid);
-
-        // Eklenme sırası önemli: Fill en önce, sonra Bottom, sonra Top'lar
-        Controls.Add(kart);
-        Controls.Add(_lblSayi);
-        Controls.Add(toolbar);
-        Controls.Add(header);
-
-        Tema.Uygula(this);
-
-        // --- Olaylar ---
         btnYeni.Click += async (_, _) => await YeniAsync();
         btnDuzenle.Click += async (_, _) => await DuzenleAsync();
         btnGecmis.Click += (_, _) => GecmisAc();
+        btnSaglik.Click += (_, _) => SaglikBeyaniAc();
         btnSil.Click += async (_, _) => await SilAsync();
-        _grid.CellDoubleClick += async (_, e) =>
+        gridMusteriler.CellDoubleClick += async (_, e) =>
         {
             if (e.RowIndex >= 0) await DuzenleAsync();
         };
-
-        // Arama: yazmayı bıraktıktan 300 ms sonra çalışır
-        _ara.Kutu.TextChanged += (_, _) =>
-        {
-            _aramaZamanlayici.Stop();
-            _aramaZamanlayici.Start();
-        };
-        _aramaZamanlayici.Tick += async (_, _) =>
-        {
-            _aramaZamanlayici.Stop();
-            await YukleAsync();
-        };
+        gridMusteriler.SelectionChanged += (_, _) => SecimGuncelle();
+        araMusteri.Kutu.TextChanged += AramaDegisti;
+        SecimGuncelle();
     }
 
-    private static DataGridViewTextBoxColumn Kolon(string alan, string baslik, float agirlik, string? bicim = null)
-    {
-        var k = new DataGridViewTextBoxColumn
-        {
-            DataPropertyName = alan,
-            HeaderText = baslik,
-            FillWeight = agirlik
-        };
-        if (bicim != null) k.DefaultCellStyle.Format = bicim;
-        return k;
-    }
+    public async Task YenileAsync() => await YukleAsync();
 
     protected override async void OnLoad(EventArgs e)
     {
         base.OnLoad(e);
+        if (DesignMode || LicenseManager.UsageMode == LicenseUsageMode.Designtime) return;
         await YukleAsync();
     }
 
-    protected override void Dispose(bool disposing)
+    private async void AramaDegisti(object? sender, EventArgs e)
     {
-        if (disposing) _aramaZamanlayici.Dispose();
-        base.Dispose(disposing);
+        _aramaCts?.Cancel();
+        _aramaCts?.Dispose();
+        _aramaCts = new CancellationTokenSource();
+        var token = _aramaCts.Token;
+        try
+        {
+            await Task.Delay(300, token);
+            if (!IsDisposed) await YukleAsync();
+        }
+        catch (OperationCanceledException)
+        {
+        }
     }
 
     private async Task YukleAsync()
     {
-        var liste = await _servis.AraAsync(_ara.Kutu.Text);
-        _grid.DataSource = liste;
-        _lblSayi.Text = $"{liste.Count} müşteri listeleniyor";
+        int surum = ++_yuklemeSurum;
+        var liste = await _servis.AraAsync(araMusteri.Kutu.Text);
+        if (IsDisposed || surum != _yuklemeSurum) return;
+        gridMusteriler.DataSource = liste;
+        lblSayi.Text = $"{liste.Count} müşteri listeleniyor";
+        SecimGuncelle();
     }
 
-    private Musteri? Secili() => _grid.CurrentRow?.DataBoundItem as Musteri;
+    private Musteri? Secili() => gridMusteriler.CurrentRow?.DataBoundItem as Musteri;
+
+    private void SecimGuncelle()
+    {
+        var secili = Secili() != null;
+        btnDuzenle.Enabled = secili;
+        btnGecmis.Enabled = secili;
+        btnSaglik.Enabled = secili;
+        btnSil.Enabled = secili;
+    }
 
     private async Task YeniAsync()
     {
@@ -210,18 +104,28 @@ public class MusteriListeSayfasi : UserControl
         f.ShowDialog(FindForm());
     }
 
+    private void SaglikBeyaniAc()
+    {
+        var m = Secili();
+        if (m == null) return;
+
+        using var f = new SaglikBeyaniFormu(m.Id, m.AdSoyad);
+        f.ShowDialog(FindForm());
+    }
+
     private async Task SilAsync()
     {
         var m = Secili();
         if (m == null) return;
 
-        var onay = MessageBox.Show(
-            $"{m.AdSoyad} adlı müşteri silinecek. Emin misin?\n(Geçmiş poliçe ve hasar kayıtları korunur.)",
+        var onay = MessageBox.Show(FindForm(),
+            $"{m.AdSoyad} adlı müşteri silinecek. Emin misiniz?\n(Geçmiş poliçe ve hasar kayıtları korunur.)",
             "Silme onayı", MessageBoxButtons.YesNo, MessageBoxIcon.Warning);
         if (onay != DialogResult.Yes) return;
 
         var sonuc = await _servis.SilAsync(m.Id);
-        if (!sonuc.Basarili) MessageBox.Show(sonuc.Mesaj);
+        if (!sonuc.Basarili)
+            MessageBox.Show(FindForm(), sonuc.Mesaj, "Müşteri Silinemedi", MessageBoxButtons.OK, MessageBoxIcon.Warning);
         await YukleAsync();
     }
 }

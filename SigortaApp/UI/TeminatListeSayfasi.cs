@@ -1,149 +1,78 @@
-﻿using SigortaApp.Forms;
+using System.ComponentModel;
+using SigortaApp.Forms;
 using SigortaApp.Models;
 using SigortaApp.Services;
 
 namespace SigortaApp.UI;
 
-public class TeminatListeSayfasi : UserControl
+public partial class TeminatListeSayfasi : UserControl, IYenilenebilirSayfa
 {
     private readonly TeminatService _servis = new();
-    private readonly AramaKutusu _ara;
-    private readonly DataGridView _grid;
-    private readonly Label _lblSayi;
-    private readonly System.Windows.Forms.Timer _aramaZamanlayici = new() { Interval = 300 };
+    private CancellationTokenSource? _aramaCts;
+    private int _yuklemeSurum;
 
     public TeminatListeSayfasi()
     {
-        BackColor = Tema.Arkaplan;
+        InitializeComponent();
 
-        // --- Başlık ---
-        var header = new Panel { Dock = DockStyle.Top, Height = 86 };
-        var lblAlt = new Label
-        {
-            Text = "Ürünlerde kullanılacak genel teminat kataloğu",
-            Font = Tema.Normal,
-            ForeColor = Tema.MetinSoluk,
-            Dock = DockStyle.Top,
-            Height = 28,
-            AutoSize = false
-        };
-        var lblBaslik = new Label
-        {
-            Text = "Teminatlar",
-            Font = Tema.Baslik,
-            ForeColor = Tema.Metin,
-            Dock = DockStyle.Top,
-            Height = 50,
-            AutoSize = false,
-            TextAlign = ContentAlignment.MiddleLeft
-        };
-        header.Controls.Add(lblAlt);
-        header.Controls.Add(lblBaslik);
-
-        // --- Araç çubuğu ---
-        var toolbar = new Panel { Dock = DockStyle.Top, Height = 66 };
-
-        _ara = new AramaKutusu("Kod veya teminat adı ara...")
-        {
-            Location = new Point(0, 8),
-            Size = new Size(380, 42)
-        };
-
-        var butonlar = new FlowLayoutPanel
-        {
-            Dock = DockStyle.Right,
-            Width = 420,
-            FlowDirection = FlowDirection.RightToLeft,
-            Padding = new Padding(0, 8, 0, 0)
-        };
-        var btnYeni = new YuvarlakButon { Text = "+  Yeni Teminat", Width = 150, Margin = new Padding(10, 0, 0, 0) };
-        var btnDuzenle = new YuvarlakButon { Text = "Düzenle", Width = 100, Stil = ButonStili.Ikincil, Margin = new Padding(10, 0, 0, 0) };
-        var btnSil = new YuvarlakButon { Text = "Sil", Width = 80, Stil = ButonStili.Tehlike, Margin = new Padding(10, 0, 0, 0) };
-        butonlar.Controls.Add(btnYeni);
-        butonlar.Controls.Add(btnDuzenle);
-        butonlar.Controls.Add(btnSil);
-
-        toolbar.Controls.Add(butonlar);
-        toolbar.Controls.Add(_ara);
-
-        // --- Alt bilgi ---
-        _lblSayi = new Label
-        {
-            Dock = DockStyle.Bottom,
-            Height = 32,
-            AutoSize = false,
-            ForeColor = Tema.MetinSoluk,
-            Font = Tema.Kucuk,
-            TextAlign = ContentAlignment.BottomLeft
-        };
-
-        // --- Kart + tablo ---
-        var kart = new KartPanel { Dock = DockStyle.Fill };
-        _grid = new DataGridView
-        {
-            Dock = DockStyle.Fill,
-            AutoGenerateColumns = false,
-            AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.Fill
-        };
-        _grid.Columns.Add(Kolon("Kod", "KOD", 16));
-
-        var adKolon = Kolon("Ad", "TEMİNAT", 30);
-        adKolon.DefaultCellStyle.Font = Tema.Kalin;
-        _grid.Columns.Add(adKolon);
-
-        _grid.Columns.Add(Kolon("Aciklama", "AÇIKLAMA", 54));
-        kart.Controls.Add(_grid);
-
-        Controls.Add(kart);
-        Controls.Add(_lblSayi);
-        Controls.Add(toolbar);
-        Controls.Add(header);
-
-        Tema.Uygula(this);
+        Tema.GridUygula(gridTeminatlar);
+        colAd.DefaultCellStyle.Font = Tema.Kalin;
 
         btnYeni.Click += async (_, _) => await YeniAsync();
         btnDuzenle.Click += async (_, _) => await DuzenleAsync();
         btnSil.Click += async (_, _) => await SilAsync();
-        _grid.CellDoubleClick += async (_, e) =>
+        gridTeminatlar.CellDoubleClick += async (_, e) =>
         {
             if (e.RowIndex >= 0) await DuzenleAsync();
         };
-
-        _ara.Kutu.TextChanged += (_, _) =>
-        {
-            _aramaZamanlayici.Stop();
-            _aramaZamanlayici.Start();
-        };
-        _aramaZamanlayici.Tick += async (_, _) =>
-        {
-            _aramaZamanlayici.Stop();
-            await YukleAsync();
-        };
+        gridTeminatlar.SelectionChanged += (_, _) => SecimGuncelle();
+        araTeminat.Kutu.TextChanged += AramaDegisti;
+        SecimGuncelle();
     }
 
-    private static DataGridViewTextBoxColumn Kolon(string alan, string baslik, float agirlik)
-        => new() { DataPropertyName = alan, HeaderText = baslik, FillWeight = agirlik };
+    public async Task YenileAsync() => await YukleAsync();
 
     protected override async void OnLoad(EventArgs e)
     {
         base.OnLoad(e);
+        if (DesignMode || LicenseManager.UsageMode == LicenseUsageMode.Designtime) return;
         await YukleAsync();
     }
 
-    protected override void Dispose(bool disposing)
+    private async void AramaDegisti(object? sender, EventArgs e)
     {
-        if (disposing) _aramaZamanlayici.Dispose();
-        base.Dispose(disposing);
+        _aramaCts?.Cancel();
+        _aramaCts?.Dispose();
+        _aramaCts = new CancellationTokenSource();
+        var token = _aramaCts.Token;
+        try
+        {
+            await Task.Delay(300, token);
+            if (!IsDisposed) await YukleAsync();
+        }
+        catch (OperationCanceledException)
+        {
+        }
     }
 
     private async Task YukleAsync()
     {
-        var liste = await _servis.AraAsync(_ara.Kutu.Text);
-        _grid.DataSource = liste;
-        _lblSayi.Text = $"{liste.Count} teminat listeleniyor";
+        int surum = ++_yuklemeSurum;
+        var liste = await _servis.AraAsync(araTeminat.Kutu.Text);
+        if (IsDisposed || surum != _yuklemeSurum) return;
+        gridTeminatlar.DataSource = liste;
+        lblSayi.Text = $"{liste.Count} teminat listeleniyor";
+        SecimGuncelle();
     }
 
-    private Teminat? Secili() => _grid.CurrentRow?.DataBoundItem as Teminat;
+    private Teminat? Secili() => gridTeminatlar.CurrentRow?.DataBoundItem as Teminat;
+
+    private void SecimGuncelle()
+    {
+        var secili = Secili() != null;
+        btnDuzenle.Enabled = secili;
+        btnSil.Enabled = secili;
+    }
 
     private async Task YeniAsync()
     {
@@ -165,13 +94,14 @@ public class TeminatListeSayfasi : UserControl
         var t = Secili();
         if (t == null) return;
 
-        var onay = MessageBox.Show(
-            $"{t.Ad} teminatı silinecek. Emin misin?",
+        var onay = MessageBox.Show(FindForm(),
+            $"{t.Ad} teminatı silinecek. Emin misiniz?",
             "Silme onayı", MessageBoxButtons.YesNo, MessageBoxIcon.Warning);
         if (onay != DialogResult.Yes) return;
 
         var sonuc = await _servis.SilAsync(t.Id);
-        if (!sonuc.Basarili) MessageBox.Show(sonuc.Mesaj);
+        if (!sonuc.Basarili)
+            MessageBox.Show(FindForm(), sonuc.Mesaj, "Teminat Silinemedi", MessageBoxButtons.OK, MessageBoxIcon.Warning);
         await YukleAsync();
     }
 }
